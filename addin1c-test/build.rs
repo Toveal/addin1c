@@ -12,10 +12,12 @@ fn main() {
         .file("src/memory_manager.cpp")
         .file("src/variant.cpp")
         .file("src/component_base.cpp")
+        .file("src/connection.cpp")
         .include("include")
         .compile("helper1c");
 
     println!("cargo:rerun-if-changed=src/component_base.cpp");
+    println!("cargo:rerun-if-changed=src/connection.cpp");
     println!("cargo:rerun-if-changed=src/memory_manager.cpp");
     println!("cargo:rerun-if-changed=src/variant.cpp");
     println!("cargo:rerun-if-changed=include");

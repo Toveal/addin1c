@@ -1,25 +1,70 @@
-use std::{
-    fmt,
-    slice::{from_raw_parts, from_raw_parts_mut},
-};
+use std::slice::{from_raw_parts, from_raw_parts_mut};
 
 use smallvec::SmallVec;
 
 use crate::{
+    error::{IncompatibleTypeError, Lang, ValueKind},
     memory_manager::{AllocError, MemoryManager},
     tvariant::{TVariant, VariantType},
-    Tm,
+    Connection, Tm,
 };
+
+/// Context of a call from the platform: language, connection, parameter index.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CallContext {
+    pub lang: Lang,
+    pub connection: Option<&'static Connection>,
+    pub param: Option<usize>,
+}
 
 pub struct Variant<'a> {
     pub(crate) mem: &'a MemoryManager,
     pub(crate) variant: &'a mut TVariant,
+    pub(crate) ctx: CallContext,
 }
 
 #[allow(dead_code)]
 impl<'a> Variant<'a> {
     pub fn get(&self) -> ParamValue<'_> {
         ParamValue::from(self.variant as &_)
+    }
+
+    /// Zero-based index of the method parameter, `None` for property values and return values.
+    pub fn param_index(&self) -> Option<usize> {
+        self.ctx.param
+    }
+
+    /// Language of messages for the platform.
+    pub fn lang(&self) -> Lang {
+        self.ctx.lang
+    }
+
+    /// Kind of the current value.
+    pub fn kind(&self) -> ValueKind {
+        match self.variant.vt {
+            VariantType::Empty | VariantType::Null | VariantType::Undefined => ValueKind::Undefined,
+            VariantType::Bool => ValueKind::Bool,
+            VariantType::I4 => ValueKind::Integer,
+            VariantType::R8 => ValueKind::Number,
+            VariantType::TM => ValueKind::Date,
+            VariantType::Pwstr => ValueKind::String,
+            VariantType::Blob => ValueKind::Blob,
+            _ => ValueKind::Other,
+        }
+    }
+
+    /// Error "expected `expected`, got <current type>" with the parameter index and language.
+    pub fn type_error(&self, expected: ValueKind) -> IncompatibleTypeError {
+        self.type_error_with(expected, self.kind())
+    }
+
+    fn type_error_with(&self, expected: ValueKind, actual: ValueKind) -> IncompatibleTypeError {
+        IncompatibleTypeError {
+            expected,
+            actual,
+            param: self.ctx.param,
+            lang: self.ctx.lang,
+        }
     }
 
     fn free_memory(&mut self) {
@@ -35,7 +80,7 @@ impl<'a> Variant<'a> {
     }
     pub fn get_empty(&self) -> Result<(), IncompatibleTypeError> {
         let ParamValue::Empty = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::Undefined));
         };
         Ok(())
     }
@@ -46,7 +91,7 @@ impl<'a> Variant<'a> {
 
     pub fn get_i32(&self) -> Result<i32, IncompatibleTypeError> {
         let ParamValue::I32(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::Integer));
         };
         Ok(value)
     }
@@ -58,7 +103,7 @@ impl<'a> Variant<'a> {
 
     pub fn get_bool(&self) -> Result<bool, IncompatibleTypeError> {
         let ParamValue::Bool(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::Bool));
         };
         Ok(value)
     }
@@ -70,7 +115,7 @@ impl<'a> Variant<'a> {
 
     pub fn get_f64(&self) -> Result<f64, IncompatibleTypeError> {
         let ParamValue::F64(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::Number));
         };
         Ok(value)
     }
@@ -82,7 +127,7 @@ impl<'a> Variant<'a> {
 
     pub fn get_date(&self) -> Result<Tm, IncompatibleTypeError> {
         let ParamValue::Date(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::Date));
         };
         Ok(value)
     }
@@ -94,15 +139,16 @@ impl<'a> Variant<'a> {
 
     pub fn get_str1c(&self) -> Result<&[u16], IncompatibleTypeError> {
         let ParamValue::Str(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::String));
         };
         Ok(value)
     }
     pub fn get_string(&self) -> Result<String, IncompatibleTypeError> {
         let ParamValue::Str(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::String));
         };
-        let value = String::from_utf16(value).map_err(|_| IncompatibleTypeError {})?;
+        let value = String::from_utf16(value)
+            .map_err(|_| self.type_error_with(ValueKind::String, ValueKind::InvalidString))?;
         Ok(value)
     }
     pub fn set_str1c(&mut self, val: impl IntoStr1C) -> Result<(), AllocError> {
@@ -111,7 +157,7 @@ impl<'a> Variant<'a> {
 
     pub fn get_blob(&self) -> Result<&[u8], IncompatibleTypeError> {
         let ParamValue::Blob(value) = self.get() else {
-            return Err(IncompatibleTypeError {});
+            return Err(self.type_error(ValueKind::Blob));
         };
         Ok(value)
     }
@@ -219,14 +265,3 @@ impl<'a> From<&'a TVariant> for ParamValue<'a> {
         }
     }
 }
-
-#[derive(Debug)]
-pub struct IncompatibleTypeError {}
-
-impl fmt::Display for IncompatibleTypeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Incompatible type")
-    }
-}
-
-impl std::error::Error for IncompatibleTypeError {}

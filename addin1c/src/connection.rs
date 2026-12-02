@@ -33,6 +33,31 @@ pub struct Connection {
 }
 
 impl Connection {
+    /// Adds a message about the add-in's work (`IAddInDefBase::AddError`).
+    ///
+    /// `code` - message code, see [`message_code`](crate::message_code).
+    /// If `scode` is non-zero, the platform raises an exception after the current call returns,
+    /// regardless of the value returned by the method.
+    ///
+    /// Call only synchronously from a method called by the platform.
+    pub fn add_error(
+        &self,
+        code: u16,
+        source: impl AsRef<CStr1C>,
+        description: impl AsRef<CStr1C>,
+        scode: c_long,
+    ) -> bool {
+        unsafe {
+            (self.vptr1.add_error)(
+                self,
+                code,
+                source.as_ref().as_ptr(),
+                description.as_ref().as_ptr(),
+                scode,
+            )
+        }
+    }
+
     pub fn external_event(
         &self,
         source: impl AsRef<CStr1C>,

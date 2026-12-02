@@ -40,3 +40,18 @@ extern "C" bool CallAsFunc(IComponentBase *component, long num, tVariant *pvarRe
 {
     return component->CallAsFunc(num, pvarRetValue, params, len);
 }
+
+extern "C" bool Init(IComponentBase *component, void *connection)
+{
+    return component->Init(connection);
+}
+
+extern "C" void SetUserInterfaceLanguageCode(IComponentBase *component, const char16_t *lang)
+{
+    component->SetUserInterfaceLanguageCode(lang);
+}
+
+extern "C" void SetLocale(IComponentBase *component, const char16_t *loc)
+{
+    component->SetLocale(loc);
+}

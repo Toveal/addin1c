@@ -1,9 +1,14 @@
-use core::fmt;
-use std::{error::Error, panic::AssertUnwindSafe};
+use std::{
+    any::Any,
+    error::Error,
+    panic::{catch_unwind, AssertUnwindSafe},
+};
 
 use crate::{
+    error::{message_code, AddinError, ErrorTarget, Lang, PanicError, ParamCountError},
     ffi::{self},
-    CStr1C, Connection, Variant,
+    variant::CallContext,
+    CStr1C, CString1C, Connection, Variant,
 };
 
 #[allow(dead_code)]
@@ -61,17 +66,6 @@ pub enum Methods<T> {
     ),
 }
 
-#[derive(Debug)]
-struct ParamError {}
-
-impl fmt::Display for ParamError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ParamError")
-    }
-}
-
-impl std::error::Error for ParamError {}
-
 pub type AddinResult = Result<(), Box<dyn std::error::Error>>;
 
 impl<T> Methods<T> {
@@ -88,118 +82,27 @@ impl<T> Methods<T> {
         }
     }
 
-    #[allow(unused_variables)]
     fn call(&self, addin: &mut T, params: &mut [Variant], val: &mut Variant) -> AddinResult {
-        match self {
-            Methods::Method0(f) => f(addin, val),
-            Methods::Method1(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                f(addin, p1, val)
-            }
-            Methods::Method2(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p2, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                f(addin, p1, p2, val)
-            }
-            Methods::Method3(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p2, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p3, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                f(addin, p1, p2, p3, val)
-            }
-            Methods::Method4(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p2, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p3, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p4, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                f(addin, p1, p2, p3, p4, val)
-            }
-
-            Methods::Method5(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p2, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p3, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p4, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p5, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                f(addin, p1, p2, p3, p4, p5, val)
-            }
-
-            Methods::Method6(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p2, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p3, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p4, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p5, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p6, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
+        let actual = params.len();
+        match (self, params) {
+            (Methods::Method0(f), []) => f(addin, val),
+            (Methods::Method1(f), [p1]) => f(addin, p1, val),
+            (Methods::Method2(f), [p1, p2]) => f(addin, p1, p2, val),
+            (Methods::Method3(f), [p1, p2, p3]) => f(addin, p1, p2, p3, val),
+            (Methods::Method4(f), [p1, p2, p3, p4]) => f(addin, p1, p2, p3, p4, val),
+            (Methods::Method5(f), [p1, p2, p3, p4, p5]) => f(addin, p1, p2, p3, p4, p5, val),
+            (Methods::Method6(f), [p1, p2, p3, p4, p5, p6]) => {
                 f(addin, p1, p2, p3, p4, p5, p6, val)
             }
-
-            Methods::Method7(f) => {
-                let Some((p1, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p2, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p3, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p4, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p5, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p6, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
-                let Some((p7, params)) = params.split_first_mut() else {
-                    return Err(ParamError {}.into());
-                };
+            (Methods::Method7(f), [p1, p2, p3, p4, p5, p6, p7]) => {
                 f(addin, p1, p2, p3, p4, p5, p6, p7, val)
             }
+            _ => Err(ParamCountError {
+                expected: self.params(),
+                actual,
+                lang: val.lang(),
+            }
+            .into()),
         }
     }
 }
@@ -264,6 +167,64 @@ fn name_by_alias(
     }
 }
 
+/// Name of a method/property in the user's language.
+fn display_name(name: &CStr1C, name_ru: Option<&CStr1C>, lang: Lang) -> String {
+    let name = match lang {
+        Lang::Ru => name_ru.unwrap_or(name),
+        Lang::En => name,
+    };
+    String::from_utf16_lossy(name.as_slice_without_nul())
+}
+
+fn panic_message(payload: Box<dyn Any + Send>) -> String {
+    match payload.downcast::<&str>() {
+        Ok(s) => (*s).to_owned(),
+        Err(payload) => match payload.downcast::<String>() {
+            Ok(s) => *s,
+            Err(_) => "Unknown error".to_owned(),
+        },
+    }
+}
+
+/// Runs a handler: catches panics, adds context to the error, reports it and saves it.
+///
+/// The saved error is reset before method calls and property setters, but not before getters:
+/// otherwise reading a property like `LastError` would clear the error.
+fn run_handler<T: Addin>(
+    addin: &mut T,
+    ctx: CallContext,
+    target: ErrorTarget,
+    name: (&CStr1C, Option<&CStr1C>),
+    f: impl FnOnce(&mut T) -> AddinResult,
+) -> bool {
+    if target != ErrorTarget::PropertyGet {
+        addin.save_error(None);
+    }
+    let err = match catch_unwind(AssertUnwindSafe(|| f(addin))) {
+        Ok(Ok(())) => return true,
+        Ok(Err(err)) => err,
+        Err(payload) => PanicError {
+            message: panic_message(payload),
+            lang: ctx.lang,
+        }
+        .into(),
+    };
+    let err = AddinError::new(
+        target,
+        display_name(name.0, name.1, ctx.lang),
+        ctx.lang,
+        err,
+    );
+    // the user's code may panic too: the panic must not cross the FFI boundary
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(connection) = ctx.connection {
+            addin.report_error(connection, &err);
+        }
+        addin.save_error(Some(Box::new(err)));
+    }));
+    false
+}
+
 #[allow(unused_variables)]
 pub trait Addin {
     fn name() -> &'static CStr1C;
@@ -276,7 +237,25 @@ pub trait Addin {
         2000
     }
 
+    /// Receives the last error (`None` before each call).
+    ///
+    /// The error is an [`AddinError`] with the method/property name; the original error
+    /// is available via [`AddinError::inner`].
     fn save_error(&mut self, err: Option<Box<dyn Error>>) {}
+
+    /// Reports an error of a method or property to the platform.
+    ///
+    /// By default calls [`Connection::add_error`] with [`message_code::FAIL`] and a non-zero
+    /// `scode`, so 1C raises an exception with the error text.
+    /// Override with an empty implementation to disable.
+    fn report_error(&mut self, connection: &Connection, error: &AddinError) {
+        connection.add_error(
+            message_code::FAIL,
+            Self::name(),
+            CString1C::new(&error.to_string()),
+            1,
+        );
+    }
 
     fn methods() -> &'static [MethodInfo<Self>]
     where
@@ -327,38 +306,31 @@ impl<T: Addin + 'static> ffi::Addin for T {
         let Some(getter) = property.getter else {
             return false;
         };
-        match getter(self, val) {
-            Ok(_) => true,
-            Err(err) => {
-                self.save_error(Some(err));
-                false
-            }
-        }
+        let name = (property.name, property.name_ru);
+        run_handler(self, val.ctx, ErrorTarget::PropertyGet, name, |addin| {
+            getter(addin, val)
+        })
     }
 
     fn set_prop_val(&mut self, num: usize, val: &Variant) -> bool {
-        self.save_error(None);
         let Some(property) = T::properties().get(num) else {
             return false;
         };
         let Some(setter) = property.setter else {
             return false;
         };
-        match setter(self, val) {
-            Ok(_) => true,
-            Err(err) => {
-                self.save_error(Some(err));
-                false
-            }
-        }
+        let name = (property.name, property.name_ru);
+        run_handler(self, val.ctx, ErrorTarget::PropertySet, name, |addin| {
+            setter(addin, val)
+        })
     }
 
     fn is_prop_readable(&mut self, num: usize) -> bool {
-        T::properties()[num].getter.is_some()
+        T::properties().get(num).is_some_and(|x| x.getter.is_some())
     }
 
     fn is_prop_writable(&mut self, num: usize) -> bool {
-        T::properties()[num].setter.is_some()
+        T::properties().get(num).is_some_and(|x| x.setter.is_some())
     }
 
     fn get_n_methods(&mut self) -> usize {
@@ -399,38 +371,13 @@ impl<T: Addin + 'static> ffi::Addin for T {
         params: &mut [Variant],
         val: &mut Variant,
     ) -> bool {
-        self.save_error(None);
         let Some(info) = T::methods().get(method_num) else {
             return false;
         };
-
-        let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            match info.method.call(self, params, val) {
-                Ok(_) => true,
-                Err(err) => {
-                    self.save_error(Some(err));
-                    false
-                }
-            }
-        }));
-
-        match result {
-            Ok(r) => r,
-            Err(err) => {
-                match err.downcast::<&str>() {
-                    Ok(s) => {
-                        self.save_error(Some((*s).into()));
-                    }
-                    Err(e) => match e.downcast::<String>() {
-                        Ok(s) => {
-                            self.save_error(Some((*s).into()));
-                        }
-                        Err(_) => self.save_error(Some("Unknown error".into())),
-                    },
-                };
-                false
-            }
-        }
+        let name = (info.name, info.name_ru);
+        run_handler(self, val.ctx, ErrorTarget::Method, name, |addin| {
+            info.method.call(addin, params, val)
+        })
     }
 }
 

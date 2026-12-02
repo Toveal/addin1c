@@ -1,8 +1,8 @@
 use std::{error::Error, thread, time::Duration};
 
 use addin1c::{
-    cstr1c, name, AddinResult, CStr1C, CString1C, Connection, MethodInfo, Methods, PropInfo,
-    SimpleAddin, Variant,
+    cstr1c, message_code, name, AddinError, AddinResult, CStr1C, CString1C, Connection, MethodInfo,
+    Methods, PropInfo, SimpleAddin, Variant,
 };
 use chrono::Utc;
 
@@ -10,6 +10,8 @@ pub struct Addin2 {
     prop1: i32,
     last_error: Option<Box<dyn Error>>,
     interface: Option<&'static Connection>,
+    /// Skip `report_error` once (for `AddErrorTest` with `result = false`)
+    skip_report: bool,
 }
 
 impl Addin2 {
@@ -18,6 +20,7 @@ impl Addin2 {
             prop1: 0,
             last_error: None,
             interface: None,
+            skip_report: false,
         }
     }
 
@@ -78,6 +81,35 @@ impl Addin2 {
         Ok(())
     }
 
+    /// Diagnostics of `AddError` behavior in the platform:
+    /// calls `AddError(wcode, "Class2", "Тестовое сообщение AddError", scode)` and returns `result`.
+    #[allow(clippy::useless_conversion)] // c_long is i64 on Linux
+    fn add_error_test(
+        &mut self,
+        wcode: &mut Variant,
+        scode: &mut Variant,
+        result: &mut Variant,
+        ret_value: &mut Variant,
+    ) -> AddinResult {
+        let wcode = u16::try_from(wcode.get_i32()?)?;
+        let scode = scode.get_i32()?;
+        let result = result.get_bool()?;
+        let interface = self.interface.ok_or("нет интерфейса")?;
+        interface.add_error(
+            wcode,
+            cstr1c!("Class2"),
+            cstr1c!("Тестовое сообщение AddError"),
+            scode.into(),
+        );
+        if !result {
+            // return `false` to the platform without our own AddError
+            self.skip_report = true;
+            return Err("AddErrorTest: result = false".into());
+        }
+        ret_value.set_bool(result);
+        Ok(())
+    }
+
     fn call_external_event(&mut self, ret_value: &mut Variant) -> AddinResult {
         if let Some(interface) = self.interface {
             let buffer_depth1 = interface.get_event_buffer_depth();
@@ -126,6 +158,18 @@ impl SimpleAddin for Addin2 {
         self.last_error = err;
     }
 
+    fn report_error(&mut self, connection: &Connection, error: &AddinError) {
+        if std::mem::take(&mut self.skip_report) {
+            return;
+        }
+        connection.add_error(
+            message_code::FAIL,
+            Self::name(),
+            CString1C::new(&error.to_string()),
+            1,
+        );
+    }
+
     fn methods() -> &'static [MethodInfo<Self>] {
         &[
             MethodInfo {
@@ -157,6 +201,11 @@ impl SimpleAddin for Addin2 {
                 name: name!("Utc"),
                 name_ru: Some(name!("ВремяUTC")),
                 method: Methods::Method0(Self::utc),
+            },
+            MethodInfo {
+                name: name!("AddErrorTest"),
+                name_ru: Some(name!("ТестAddError")),
+                method: Methods::Method3(Self::add_error_test),
             },
             MethodInfo {
                 name: name!("CallExternalEvent"),

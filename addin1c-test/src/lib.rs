@@ -8,7 +8,7 @@ mod variant;
 #[cfg(test)]
 mod tests;
 
-pub use test_addin_lib::TestAddinLib;
+pub use test_addin_lib::{AddinMessage, TestAddinLib};
 pub use variant::Variant;
 
 pub use utf16_lit::utf16;

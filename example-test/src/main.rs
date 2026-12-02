@@ -50,6 +50,51 @@ fn main() -> Result<(), Box<dyn Error>> {
     let result = object2.call_as_func(name!("METHOD2"), &mut params)?;
     assert_eq!(result.get_i32(), Some(3));
 
+    // Ошибки: язык по умолчанию (английский, SetUserInterfaceLanguageCode не вызывался)
+    let mut params = [Variant::new_str(str1c!("abc"))];
+    let err = object2
+        .call_as_func(name!("Method1"), &mut params)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "parameter 1: expected Number (integer), got String"
+    );
+    let messages = addin_lib.messages();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].wcode, 1006); // ADDIN_E_FAIL
+    assert_eq!(messages[0].source, "Class2");
+    assert_ne!(messages[0].scode, 0);
+
+    let last_error = object2.get_property(name!("LastError"))?;
+    assert_eq!(
+        last_error.get_str(),
+        Some(str1c!("parameter 1: expected Number (integer), got String").as_slice())
+    );
+
+    // Ошибки на русском: платформа передала код языка интерфейса "ru"
+    let mut addin_lib_ru = TestAddinLib::new(path_addin())?;
+    addin_lib_ru.set_language("ru");
+    let object_ru = addin_lib_ru.new_addin("Class2")?;
+
+    let mut params = [Variant::new_i32(1), Variant::new_str(str1c!("abc"))];
+    let err = object_ru
+        .call_as_func(name!("Метод2"), &mut params)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "параметр 2: ожидалось Число (целое), получено Строка"
+    );
+
+    let err = object_ru
+        .set_property(name!("Свойство1"), &Variant::new_str(str1c!("x")))
+        .unwrap_err();
+    assert_eq!(err.to_string(), "ожидалось Число (целое), получено Строка");
+
+    let err = object_ru
+        .call_as_func(name!("Panic1"), &mut [])
+        .unwrap_err();
+    assert_eq!(err.to_string(), "паника: Panic1");
+
     println!("{}", "Test result: Ok".green());
     Ok(())
 }

@@ -1,5 +1,6 @@
 mod connection;
 mod cstr1c;
+mod error;
 mod ffi;
 mod macros;
 mod memory_manager;
@@ -10,10 +11,14 @@ mod variant;
 
 pub use connection::Connection;
 pub use cstr1c::{CStr1C, CString1C};
+pub use error::{
+    message_code, AddinError, ErrorTarget, IncompatibleTypeError, Lang, PanicError,
+    ParamCountError, ValueKind,
+};
 pub use ffi::{create_component, destroy_component, Addin as RawAddin};
 pub use simple::{Addin as SimpleAddin, AddinResult, MethodInfo, Methods, PropInfo};
 pub use tm::Tm;
-pub use variant::{IncompatibleTypeError, ParamValue, Variant};
+pub use variant::{ParamValue, Variant};
 
 pub use utf16_lit::utf16;
 pub use utf16_lit::utf16_null;

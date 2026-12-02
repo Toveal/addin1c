@@ -1,9 +1,13 @@
-use std::{error::Error, ffi::c_void, ptr::{null, null_mut}};
+use std::{
+    error::Error,
+    ffi::c_void,
+    ptr::{null, null_mut},
+};
 
 use crate::{
     ffi::{
-        CallAsFunc, FindMethod, FindProp, GetNParams, GetPropVal, RegisterExtensionAs,
-        SetMemManager, SetPropVal,
+        CallAsFunc, FindMethod, FindProp, GetNParams, GetPropVal, Init, RegisterExtensionAs,
+        SetMemManager, SetPropVal, SetUserInterfaceLanguageCode,
     },
     test_addin_lib::{str1c_to_string, TestAddinLib},
     Variant,
@@ -17,6 +21,28 @@ pub struct TestAddinObject<'a> {
 impl<'a> TestAddinObject<'a> {
     pub(crate) fn new(lib: &'a TestAddinLib, ptr: *mut c_void) -> Self {
         Self { lib, ptr }
+    }
+
+    pub(crate) fn init(&self, connection: *const c_void) -> bool {
+        unsafe { Init(self.ptr, connection) }
+    }
+
+    pub(crate) fn set_user_interface_language_code(&self, lang: &[u16]) {
+        unsafe { SetUserInterfaceLanguageCode(self.ptr, lang.as_ptr()) }
+    }
+
+    /// Emulates the platform after a call: an `AddError` with a non-zero `scode`
+    /// raises an exception regardless of the result; `false` raises `default_error`.
+    fn check_call(&self, ok: bool, default_error: &str) -> Result<(), Box<dyn Error>> {
+        let messages = self.lib.connection.messages();
+        if let Some(m) = messages.iter().find(|m| m.scode != 0) {
+            return Err(m.descr.clone().into());
+        }
+        if ok {
+            Ok(())
+        } else {
+            Err(default_error.into())
+        }
     }
 
     pub(crate) fn set_mem_manager(&self, mem: *const c_void) -> bool {
@@ -39,11 +65,9 @@ impl<'a> TestAddinObject<'a> {
         if num < 0 {
             return Err("Property not found".into());
         }
-        if unsafe { SetPropVal(self.ptr, num, val.as_ptr()) } {
-            Ok(())
-        } else {
-            Err("Failed to set property".into())
-        }
+        self.lib.connection.clear_messages();
+        let ok = unsafe { SetPropVal(self.ptr, num, val.as_ptr()) };
+        self.check_call(ok, "Failed to set property")
     }
 
     pub fn get_property(&self, name: &[u16]) -> Result<Variant, Box<dyn Error>> {
@@ -52,11 +76,10 @@ impl<'a> TestAddinObject<'a> {
             return Err("Property not found".into());
         }
         let val = Variant::new();
-        if unsafe { GetPropVal(self.ptr, num, val.as_ptr()) } {
-            Ok(val)
-        } else {
-            Err("Failed to get property".into())
-        }
+        self.lib.connection.clear_messages();
+        let ok = unsafe { GetPropVal(self.ptr, num, val.as_ptr()) };
+        self.check_call(ok, "Failed to get property")?;
+        Ok(val)
     }
 
     pub fn call_as_func<const PARAMS: usize>(
@@ -79,17 +102,21 @@ impl<'a> TestAddinObject<'a> {
 
         let result = Variant::new();
 
-        if !unsafe {
+        self.lib.connection.clear_messages();
+        let ok = unsafe {
             CallAsFunc(
                 self.ptr,
                 num,
                 result.as_ptr(),
-                if PARAMS > 0  {params[0].as_ptr()} else {null()},
+                if PARAMS > 0 {
+                    params[0].as_ptr()
+                } else {
+                    null()
+                },
                 PARAMS as _,
             )
-        } {
-            return Err("Failed to call function".into());
         };
+        self.check_call(ok, "Failed to call function")?;
 
         Ok(result)
     }

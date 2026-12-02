@@ -7,7 +7,11 @@ use std::{
 use smallvec::SmallVec;
 
 use crate::{
-    memory_manager::MemoryManager, tvariant::TVariant, variant::Variant, CStr1C, Connection,
+    error::Lang,
+    memory_manager::MemoryManager,
+    tvariant::TVariant,
+    variant::{CallContext, Variant},
+    CStr1C, Connection,
 };
 
 #[allow(unused_variables)]
@@ -106,6 +110,7 @@ unsafe extern "system" fn init<const OFFSET: usize, T: Addin>(
     interface: &'static Connection,
 ) -> bool {
     let component = this.get_component();
+    component.connection = Some(interface);
     component.addin.init(interface)
 }
 
@@ -230,7 +235,12 @@ unsafe extern "system" fn get_prop_val<const OFFSET: usize, T: Addin>(
         return false;
     };
 
-    let mut return_value = Variant { mem, variant: val };
+    let ctx = component.ctx(None);
+    let mut return_value = Variant {
+        mem,
+        variant: val,
+        ctx,
+    };
     component
         .addin
         .get_prop_val(num as usize, &mut return_value)
@@ -245,7 +255,12 @@ unsafe extern "system" fn set_prop_val<const OFFSET: usize, T: Addin>(
     let Some(mem) = component.memory else {
         return false;
     };
-    let value = Variant { mem, variant: val };
+    let ctx = component.ctx(None);
+    let value = Variant {
+        mem,
+        variant: val,
+        ctx,
+    };
     component.addin.set_prop_val(num as usize, &value)
 }
 
@@ -327,7 +342,12 @@ unsafe extern "system" fn get_param_def_value<const OFFSET: usize, T: Addin>(
         return false;
     };
 
-    let return_value = Variant { mem, variant: val };
+    let ctx = component.ctx(Some(param_num as usize));
+    let return_value = Variant {
+        mem,
+        variant: val,
+        ctx,
+    };
 
     component
         .addin
@@ -357,8 +377,12 @@ unsafe extern "system" fn call_as_proc<const OFFSET: usize, T: Addin>(
 
     let mut param_values = SmallVec::<[Variant; 8]>::new();
     if size_array > 0 {
-        for variant in from_raw_parts_mut(params, size_array) {
-            param_values.push(Variant { mem, variant });
+        for (i, variant) in from_raw_parts_mut(params, size_array)
+            .iter_mut()
+            .enumerate()
+        {
+            let ctx = component.ctx(Some(i));
+            param_values.push(Variant { mem, variant, ctx });
         }
     }
 
@@ -381,15 +405,21 @@ unsafe extern "system" fn call_as_func<const OFFSET: usize, T: Addin>(
 
     let size_array = size_array as usize;
 
+    let ctx = component.ctx(None);
     let mut return_value = Variant {
         mem,
         variant: ret_value,
+        ctx,
     };
 
     let mut param_values = SmallVec::<[Variant; 8]>::new();
     if size_array > 0 {
-        for variant in from_raw_parts_mut(params, size_array) {
-            param_values.push(Variant { mem, variant });
+        for (i, variant) in from_raw_parts_mut(params, size_array)
+            .iter_mut()
+            .enumerate()
+        {
+            let ctx = component.ctx(Some(i));
+            param_values.push(Variant { mem, variant, ctx });
         }
     }
 
@@ -412,6 +442,7 @@ unsafe extern "system" fn set_locale<const OFFSET: usize, T: Addin>(
 ) {
     let component = this.get_component();
     let loc = CStr1C::from_ptr(loc);
+    component.lang = Lang::from_locale(loc);
     component.addin.set_locale(loc)
 }
 
@@ -429,6 +460,7 @@ unsafe extern "system" fn set_user_interface_language_code<const OFFSET: usize, 
 ) {
     let component = this.get_component();
     let lang = CStr1C::from_ptr(lang);
+    component.lang = Lang::from_language_code(lang);
     component.addin.set_user_interface_language_code(lang)
 }
 
@@ -440,7 +472,19 @@ struct Component<T: Addin> {
     vptr4: Box<UserLanguageBaseVTable<3, T>>,
     destroy: unsafe extern "system" fn(*mut *mut Component<T>),
     memory: Option<&'static MemoryManager>,
+    connection: Option<&'static Connection>,
+    lang: Lang,
     addin: T,
+}
+
+impl<T: Addin> Component<T> {
+    fn ctx(&self, param: Option<usize>) -> CallContext {
+        CallContext {
+            lang: self.lang,
+            connection: self.connection,
+            param,
+        }
+    }
 }
 
 unsafe extern "system" fn destroy<T: Addin>(component: *mut *mut Component<T>) {
@@ -505,6 +549,8 @@ pub unsafe fn create_component<T: Addin>(component: *mut *mut c_void, addin: T) 
         vptr4,
         destroy: destroy::<T>,
         memory: None,
+        connection: None,
+        lang: Lang::default(),
         addin,
     });
 

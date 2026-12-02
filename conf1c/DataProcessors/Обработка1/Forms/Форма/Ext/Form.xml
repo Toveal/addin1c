@@ -39,6 +39,11 @@
 			<CommandName>Form.Command.Тест5</CommandName>
 			<ExtendedTooltip name="Тест5РасширеннаяПодсказка" id="29"/>
 		</Button>
+		<Button name="ТестAddError" id="32">
+			<Type>UsualButton</Type>
+			<CommandName>Form.Command.ТестAddError</CommandName>
+			<ExtendedTooltip name="ТестAddErrorРасширеннаяПодсказка" id="33"/>
+		</Button>
 		<Button name="ТестВнешнееСобытие" id="30">
 			<Type>UsualButton</Type>
 			<CommandName>Form.Command.ТестВнешнееСобытие</CommandName>
@@ -161,6 +166,21 @@
 				</v8:item>
 			</ToolTip>
 			<Action>ТестВнешнееСобытие</Action>
+		</Command>
+		<Command name="ТестAddError" id="7">
+			<Title>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Тест AddError</v8:content>
+				</v8:item>
+			</Title>
+			<ToolTip>
+				<v8:item>
+					<v8:lang>ru</v8:lang>
+					<v8:content>Матрица поведения AddError: wcode × scode × результат, на клиенте и на сервере</v8:content>
+				</v8:item>
+			</ToolTip>
+			<Action>ТестAddError</Action>
 		</Command>
 	</Commands>
 </Form>

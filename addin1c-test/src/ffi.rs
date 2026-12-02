@@ -3,6 +3,10 @@ use std::ffi::{c_long, c_void};
 // component_base
 extern "C" {
 
+    pub fn Init(component: *mut c_void, connection: *const c_void) -> bool;
+
+    pub fn SetUserInterfaceLanguageCode(component: *mut c_void, lang: *const u16);
+
     pub fn SetMemManager(component: *mut c_void, memory_manager: *const c_void) -> bool;
 
     pub fn RegisterExtensionAs(component: *mut c_void, name: *mut *mut u16) -> bool;
@@ -25,6 +29,26 @@ extern "C" {
         len: c_long,
     ) -> bool;
 
+}
+
+// connection
+extern "C" {
+    pub fn CreateConnection() -> *mut c_void;
+
+    pub fn DeleteConnection(conn: *mut c_void);
+
+    pub fn ConnectionClearMessages(conn: *mut c_void);
+
+    pub fn ConnectionMessageCount(conn: *mut c_void) -> c_long;
+
+    pub fn ConnectionGetMessage(
+        conn: *mut c_void,
+        index: c_long,
+        wcode: *mut u16,
+        source: *mut *const u16,
+        descr: *mut *const u16,
+        scode: *mut c_long,
+    ) -> bool;
 }
 
 // memory_manager

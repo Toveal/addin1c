@@ -26,6 +26,19 @@ Note: the platform itself parses asynchronous call names (`BeginCalling…`/`Н�
 `…Async`/`…Асинх`, `Get…Async`/`Получить…Асинх`, etc.) and strips the prefix/suffix
 before calling `FindMethod`/`FindProp`, so avoid method names matching these patterns.
 
+## Errors
+In the simple interface errors carry context and are reported to 1C:
+* `Variant::get_*` returns `IncompatibleTypeError` with the expected and actual types and the parameter index.
+* Message example: `параметр 2: ожидалось Число (целое), получено Строка`. The method/property name
+  is not included in the text (it is visible in the 1C call stack), but is available in `AddinError::name`.
+* Panics in methods and property handlers are caught (`PanicError`).
+* The language of messages follows the language passed by the platform
+  (`SetUserInterfaceLanguageCode`, or `SetLocale` as a fallback); return 3 or more from
+  `SetPlatformCapabilities` to receive the interface language code.
+* `SimpleAddin::report_error` (by default) calls `Connection::add_error` with `message_code::FAIL`
+  and a non-zero `scode`, so 1C raises an exception. Override it to change or disable this.
+* `SimpleAddin::save_error` receives the `AddinError` (use `AddinError::inner` for the original error).
+
 ## Features
 * `chrono` - conversions between `Tm` and `chrono` types.
 * `ignore-case` - case-insensitive (Unicode-aware, including Cyrillic) lookup of method

@@ -8,12 +8,74 @@ use std::{
 
 use libloading::Library;
 
-use crate::{memory_manager::MemoryManager, test_addin_object::TestAddinObject};
+use crate::{
+    ffi::{
+        ConnectionClearMessages, ConnectionGetMessage, ConnectionMessageCount, CreateConnection,
+        DeleteConnection,
+    },
+    memory_manager::MemoryManager,
+    test_addin_object::TestAddinObject,
+};
+
+/// Message passed by the add-in to the platform via `AddError`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddinMessage {
+    pub wcode: u16,
+    pub source: String,
+    pub descr: String,
+    pub scode: c_long,
+}
+
+/// Fake platform connection (`IAddInDefBaseEx`), records `AddError` messages.
+pub(crate) struct TestConnection(*mut c_void);
+
+impl TestConnection {
+    fn new() -> Self {
+        Self(unsafe { CreateConnection() })
+    }
+
+    pub(crate) fn as_ptr(&self) -> *const c_void {
+        self.0
+    }
+
+    pub(crate) fn clear_messages(&self) {
+        unsafe { ConnectionClearMessages(self.0) }
+    }
+
+    pub(crate) fn messages(&self) -> Vec<AddinMessage> {
+        let count = unsafe { ConnectionMessageCount(self.0) };
+        (0..count)
+            .filter_map(|i| {
+                let mut wcode = 0;
+                let mut source = ptr::null();
+                let mut descr = ptr::null();
+                let mut scode = 0;
+                let ok = unsafe {
+                    ConnectionGetMessage(self.0, i, &mut wcode, &mut source, &mut descr, &mut scode)
+                };
+                ok.then(|| AddinMessage {
+                    wcode,
+                    source: str1c_to_string(source),
+                    descr: str1c_to_string(descr),
+                    scode,
+                })
+            })
+            .collect()
+    }
+}
+
+impl Drop for TestConnection {
+    fn drop(&mut self) {
+        unsafe { DeleteConnection(self.0) }
+    }
+}
 
 pub struct TestAddinLib {
     lib: Library,
     classes: HashMap<String, Vec<u16>>,
     pub(crate) mem: MemoryManager,
+    pub(crate) connection: TestConnection,
+    language: Option<Vec<u16>>,
 }
 
 pub(crate) fn str1c_to_string(classes: *const u16) -> String {
@@ -51,6 +113,8 @@ impl TestAddinLib {
                 lib,
                 classes: HashMap::<String, Vec<u16>>::new(),
                 mem,
+                connection: TestConnection::new(),
+                language: None,
             };
             let mut classes = HashMap::<String, Vec<u16>>::new();
 
@@ -74,6 +138,8 @@ impl TestAddinLib {
                 lib: this.lib,
                 classes,
                 mem: this.mem,
+                connection: this.connection,
+                language: None,
             })
         }
     }
@@ -100,13 +166,33 @@ impl TestAddinLib {
         }
     }
 
+    /// Sets the interface language code ("ru", "en") passed to new objects
+    /// via `SetUserInterfaceLanguageCode`, as the platform does.
+    pub fn set_language(&mut self, code: &str) {
+        let mut buf = code.encode_utf16().collect::<Vec<_>>();
+        buf.push(0);
+        self.language = Some(buf);
+    }
+
+    /// Creates an object as the platform does: `Init`, `setMemManager`, `SetUserInterfaceLanguageCode`.
     pub fn new_addin(&self, name: &str) -> Result<TestAddinObject<'_>, Box<dyn Error>> {
         let class = self.classes.get(name).ok_or("Class not found")?;
         let component = self.get_class_object(class)?;
         let object = TestAddinObject::new(self, component);
+        if !object.init(self.connection.as_ptr()) {
+            return Err(format!("Компонента не инициализирована: {name}").into());
+        }
         if !object.set_mem_manager(*self.mem) {
             return Err(format!("Не удалось установить MemManager: {name}").into());
         }
+        if let Some(language) = &self.language {
+            object.set_user_interface_language_code(language);
+        }
         Ok(object)
+    }
+
+    /// Messages passed by the add-in via `AddError` during the last call.
+    pub fn messages(&self) -> Vec<AddinMessage> {
+        self.connection.messages()
     }
 }
