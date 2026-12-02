@@ -205,14 +205,63 @@ impl<T> Methods<T> {
 }
 
 pub struct MethodInfo<T> {
+    /// English name (alias 0)
     pub name: &'static CStr1C,
+    /// Local (Russian) name (alias 1), optional
+    pub name_ru: Option<&'static CStr1C>,
     pub method: Methods<T>,
 }
 
 pub struct PropInfo<T> {
+    /// English name (alias 0)
     pub name: &'static CStr1C,
+    /// Local (Russian) name (alias 1), optional
+    pub name_ru: Option<&'static CStr1C>,
     pub getter: Option<fn(&mut T, &mut Variant) -> AddinResult>,
     pub setter: Option<fn(&mut T, &Variant) -> AddinResult>,
+}
+
+/// Compares names of methods/properties.
+/// With the `ignore-case` feature the comparison is case-insensitive.
+#[inline]
+fn names_eq(a: &CStr1C, b: &CStr1C) -> bool {
+    #[cfg(feature = "ignore-case")]
+    {
+        a.eq_ignore_case(b)
+    }
+    #[cfg(not(feature = "ignore-case"))]
+    {
+        a == b
+    }
+}
+
+/// Finds an item by English name first, then by local (Russian) name.
+fn find_by_name<I>(
+    items: &[I],
+    name: &CStr1C,
+    get: impl Fn(&I) -> (&'static CStr1C, Option<&'static CStr1C>),
+) -> Option<usize> {
+    items
+        .iter()
+        .position(|x| names_eq(get(x).0, name))
+        .or_else(|| {
+            items
+                .iter()
+                .position(|x| get(x).1.is_some_and(|n| names_eq(n, name)))
+        })
+}
+
+/// alias 0 - English name, alias 1 - local name (falls back to English).
+fn name_by_alias(
+    name: &'static CStr1C,
+    name_ru: Option<&'static CStr1C>,
+    alias: usize,
+) -> Option<&'static CStr1C> {
+    match alias {
+        0 => Some(name),
+        1 => Some(name_ru.unwrap_or(name)),
+        _ => None,
+    }
 }
 
 #[allow(unused_variables)]
@@ -263,11 +312,12 @@ impl<T: Addin + 'static> ffi::Addin for T {
     }
 
     fn find_prop(&mut self, name: &CStr1C) -> Option<usize> {
-        T::properties().iter().position(|x| x.name == name)
+        find_by_name(T::properties(), name, |x| (x.name, x.name_ru))
     }
 
     fn get_prop_name(&mut self, num: usize, alias: usize) -> Option<&'static CStr1C> {
-        T::properties().get(num).map(|x| &x.name).copied()
+        let prop = T::properties().get(num)?;
+        name_by_alias(prop.name, prop.name_ru, alias)
     }
 
     fn get_prop_val(&mut self, num: usize, val: &mut Variant) -> bool {
@@ -316,11 +366,12 @@ impl<T: Addin + 'static> ffi::Addin for T {
     }
 
     fn find_method(&mut self, name: &CStr1C) -> Option<usize> {
-        T::methods().iter().position(|x| x.name == name)
+        find_by_name(T::methods(), name, |x| (x.name, x.name_ru))
     }
 
     fn get_method_name(&mut self, num: usize, alias: usize) -> Option<&'static CStr1C> {
-        T::methods().get(num).map(|x| &x.name).copied()
+        let method = T::methods().get(num)?;
+        name_by_alias(method.name, method.name_ru, alias)
     }
 
     fn get_n_params(&mut self, num: usize) -> usize {
@@ -380,5 +431,113 @@ impl<T: Addin + 'static> ffi::Addin for T {
                 false
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CString1C;
+
+    macro_rules! n {
+        ($t:expr) => {
+            const { unsafe { CStr1C::from_bytes_unchecked(&utf16_lit::utf16_null!($t)) } }
+        };
+    }
+
+    struct TestAddin;
+
+    impl TestAddin {
+        fn m0(&mut self, _ret: &mut Variant) -> AddinResult {
+            Ok(())
+        }
+        fn get(&mut self, _val: &mut Variant) -> AddinResult {
+            Ok(())
+        }
+    }
+
+    impl Addin for TestAddin {
+        fn name() -> &'static CStr1C {
+            n!("Test")
+        }
+
+        fn methods() -> &'static [MethodInfo<Self>] {
+            &[
+                MethodInfo {
+                    name: n!("First"),
+                    name_ru: None,
+                    method: Methods::Method0(Self::m0),
+                },
+                MethodInfo {
+                    name: n!("Second"),
+                    name_ru: Some(n!("Второй")),
+                    method: Methods::Method0(Self::m0),
+                },
+            ]
+        }
+
+        fn properties() -> &'static [PropInfo<Self>] {
+            &[PropInfo {
+                name: n!("Prop"),
+                name_ru: Some(n!("Свойство")),
+                getter: Some(Self::get),
+                setter: None,
+            }]
+        }
+    }
+
+    fn find_method(name: &str) -> Option<usize> {
+        ffi::Addin::find_method(&mut TestAddin, &CString1C::new(name))
+    }
+
+    fn find_prop(name: &str) -> Option<usize> {
+        ffi::Addin::find_prop(&mut TestAddin, &CString1C::new(name))
+    }
+
+    #[test]
+    fn find_by_english_and_russian_names() {
+        assert_eq!(find_method("First"), Some(0));
+        assert_eq!(find_method("Second"), Some(1));
+        assert_eq!(find_method("Второй"), Some(1));
+        assert_eq!(find_method("Третий"), None);
+        assert_eq!(find_prop("Prop"), Some(0));
+        assert_eq!(find_prop("Свойство"), Some(0));
+    }
+
+    #[test]
+    fn names_by_alias() {
+        let name = |num, alias| {
+            ffi::Addin::get_method_name(&mut TestAddin, num, alias)
+                .map(|s| String::from_utf16_lossy(s.as_slice_without_nul()))
+        };
+        assert_eq!(name(0, 0).as_deref(), Some("First"));
+        assert_eq!(name(0, 1).as_deref(), Some("First"));
+        assert_eq!(name(1, 0).as_deref(), Some("Second"));
+        assert_eq!(name(1, 1).as_deref(), Some("Второй"));
+        assert_eq!(name(1, 2), None);
+        assert_eq!(name(2, 0), None);
+
+        let prop = ffi::Addin::get_prop_name(&mut TestAddin, 0, 1)
+            .map(|s| String::from_utf16_lossy(s.as_slice_without_nul()));
+        assert_eq!(prop.as_deref(), Some("Свойство"));
+    }
+
+    #[test]
+    fn case_sensitivity() {
+        let expected = if cfg!(feature = "ignore-case") {
+            Some(1)
+        } else {
+            None
+        };
+        assert_eq!(find_method("second"), expected);
+        assert_eq!(find_method("ВТОРОЙ"), expected);
+        assert_eq!(
+            find_prop("свойство"),
+            if cfg!(feature = "ignore-case") {
+                Some(0)
+            } else {
+                None
+            }
+        );
     }
 }

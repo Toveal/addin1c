@@ -30,6 +30,26 @@ fn main() -> Result<(), Box<dyn Error>> {
     let result = object1.call_as_func(name!("Method1"), &mut params)?;
     assert_eq!(result.get_str(), Some(str1c!("112233").as_slice()));
 
+    // Class2 (SimpleAddin): русские имена и поиск без учёта регистра (фича ignore-case)
+    let object2 = addin_lib.new_addin("Class2")?;
+
+    let value = Variant::new_i32(5);
+    object2.set_property(name!("Свойство1"), &value)?;
+    let new_value = object2.get_property(name!("prop1"))?;
+    assert_eq!(new_value.get_i32(), Some(5));
+
+    let mut params = [Variant::new_i32(21)];
+    let result = object2.call_as_func(name!("Метод1"), &mut params)?;
+    assert_eq!(result.get_i32(), Some(42));
+
+    let mut params = [Variant::new_i32(10)];
+    let result = object2.call_as_func(name!("мЕТОД1"), &mut params)?;
+    assert_eq!(result.get_i32(), Some(20));
+
+    let mut params = [Variant::new_i32(1), Variant::new_i32(2)];
+    let result = object2.call_as_func(name!("METHOD2"), &mut params)?;
+    assert_eq!(result.get_i32(), Some(3));
+
     println!("{}", "Test result: Ok".green());
     Ok(())
 }

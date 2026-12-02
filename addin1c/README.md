@@ -9,6 +9,28 @@ See [example](example):
 * [addin1.rs](example/src/addin1.rs) - raw interface
 * [addin2.rs](example/src/addin2.rs) - simple interface
 
+## Local (Russian) names
+In the simple interface every method and property can have a second, local name (`alias = 1`):
+```rust
+MethodInfo {
+    name: name!("Method1"),
+    name_ru: Some(name!("Метод1")),
+    method: Methods::Method1(Self::method1),
+}
+```
+`FindMethod`/`FindProp` look up the English name first, then the local one.
+`GetMethodName`/`GetPropName` return the English name for `alias = 0` and the local name
+(or the English one if `name_ru` is `None`) for `alias = 1`.
+
+Note: the platform itself parses asynchronous call names (`BeginCalling…`/`НачатьВызов…`,
+`…Async`/`…Асинх`, `Get…Async`/`Получить…Асинх`, etc.) and strips the prefix/suffix
+before calling `FindMethod`/`FindProp`, so avoid method names matching these patterns.
+
+## Features
+* `chrono` - conversions between `Tm` and `chrono` types.
+* `ignore-case` - case-insensitive (Unicode-aware, including Cyrillic) lookup of method
+  and property names in the simple interface. For the raw interface use `CStr1C::eq_ignore_case`.
+
 ## Debugging in Visual Studio Code
 Create a `.vscode/launch.json` file:
 ```json

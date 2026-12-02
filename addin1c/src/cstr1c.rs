@@ -28,6 +28,30 @@ impl CStr1C {
 
         CStr1C::from_bytes_unchecked(from_raw_parts(s, len))
     }
+
+    /// Returns the string without the trailing nul.
+    pub fn as_slice_without_nul(&self) -> &[u16] {
+        match self.0.split_last() {
+            Some((0, rest)) => rest,
+            _ => &self.0,
+        }
+    }
+
+    /// Compares two strings ignoring case (Unicode-aware, including Cyrillic).
+    pub fn eq_ignore_case(&self, other: &CStr1C) -> bool {
+        let a = self.as_slice_without_nul();
+        let b = other.as_slice_without_nul();
+        if a == b {
+            return true;
+        }
+        to_lowercase_chars(a).eq(to_lowercase_chars(b))
+    }
+}
+
+fn to_lowercase_chars(s: &[u16]) -> impl Iterator<Item = char> + '_ {
+    char::decode_utf16(s.iter().copied())
+        .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER))
+        .flat_map(char::to_lowercase)
 }
 
 impl AsRef<CStr1C> for CStr1C {
@@ -81,4 +105,20 @@ macro_rules! cstr1c {
     ($text:expr) => {
         const { unsafe { addin1c::CStr1C::from_bytes_unchecked(&addin1c::utf16_null!($text)) } }
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CString1C;
+
+    #[test]
+    fn eq_ignore_case() {
+        let a = CString1C::new("МойМетод1");
+        assert!(a.eq_ignore_case(&CString1C::new("моймЕТОД1")));
+        assert!(a.eq_ignore_case(&CString1C::new("МОЙМЕТОД1")));
+        assert!(!a.eq_ignore_case(&CString1C::new("МойМетод2")));
+        assert!(!a.eq_ignore_case(&CString1C::new("МойМетод")));
+        assert!(CString1C::new("Ёлка").eq_ignore_case(&CString1C::new("ёЛКА")));
+        assert!(CString1C::new("Method").eq_ignore_case(&CString1C::new("METHOD")));
+    }
 }
