@@ -108,6 +108,43 @@ fn main() -> Result<(), Box<dyn Error>> {
         .unwrap_err();
     assert_eq!(err.to_string(), "паника: Panic1");
 
+    // Свои ошибки на двух языках и переведённый контекст чужой ошибки
+    let mut params = [Variant::new_str(str1c!(""))];
+    let err = object2
+        .call_as_func(name!("CheckKey"), &mut params)
+        .unwrap_err();
+    assert_eq!(err.to_string(), "Key is not specified");
+    let err = object_ru
+        .call_as_func(name!("ПроверитьКлюч"), &mut params)
+        .unwrap_err();
+    assert_eq!(err.to_string(), "Не указан ключ");
+
+    let mut params = [Variant::new_str(str1c!("abc"))];
+    let err = object_ru
+        .call_as_func(name!("CheckKey"), &mut params)
+        .unwrap_err();
+    assert_eq!(err.to_string(), "Неверный формат ключа abc");
+
+    let mut params = [Variant::new_str(str1c!("KEY-1"))];
+    let result = object_ru.call_as_func(name!("CheckKey"), &mut params)?;
+    assert_eq!(result.get_bool(), Some(true));
+
+    let mut params = [Variant::new_str(str1c!("x"))];
+    let err = object2
+        .call_as_func(name!("ParseNumber"), &mut params)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "Invalid number: invalid digit found in string"
+    );
+    let err = object_ru
+        .call_as_func(name!("РазобратьЧисло"), &mut params)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "Некорректное число: invalid digit found in string"
+    );
+
     println!("{}", "Test result: Ok".green());
     Ok(())
 }

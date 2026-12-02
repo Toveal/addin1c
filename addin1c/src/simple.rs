@@ -100,7 +100,6 @@ impl<T> Methods<T> {
             _ => Err(ParamCountError {
                 expected: self.params(),
                 actual,
-                lang: val.lang(),
             }
             .into()),
         }
@@ -209,7 +208,6 @@ fn run_handler<T: Addin>(
         Ok(Err(err)) => err,
         Err(payload) => PanicError {
             message: panic_message(payload),
-            lang: ctx.lang,
         }
         .into(),
     };

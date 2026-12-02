@@ -1,8 +1,8 @@
 use std::{error::Error, thread, time::Duration};
 
 use addin1c::{
-    cstr1c, message_code, name, AddinError, AddinResult, CStr1C, CString1C, Connection, MethodInfo,
-    Methods, PropInfo, SimpleAddin, Variant,
+    addin_error, cstr1c, message_code, name, AddinError, AddinResult, CStr1C, CString1C,
+    Connection, MethodInfo, Methods, PropInfo, ResultExt, SimpleAddin, Variant,
 };
 use chrono::Utc;
 
@@ -73,6 +73,33 @@ impl Addin2 {
     }
 
     fn method_no_params(&mut self, _ret_value: &mut Variant) -> AddinResult {
+        Ok(())
+    }
+
+    /// Own error in Russian and English
+    fn check_key(&mut self, key: &mut Variant, ret_value: &mut Variant) -> AddinResult {
+        let key = key.get_string()?;
+        if key.is_empty() {
+            return Err(addin_error!(ru: "Не указан ключ", en: "Key is not specified"));
+        }
+        if !key.starts_with("KEY-") {
+            return Err(addin_error!(
+                ru: "Неверный формат ключа {key}",
+                en: "Invalid key format {key}"
+            ));
+        }
+        ret_value.set_bool(true);
+        Ok(())
+    }
+
+    /// A third-party error with a translated context
+    fn parse_number(&mut self, text: &mut Variant, ret_value: &mut Variant) -> AddinResult {
+        let text = text.get_string()?;
+        let number: i32 = text
+            .trim()
+            .parse()
+            .context("Некорректное число", "Invalid number")?;
+        ret_value.set_i32(number);
         Ok(())
     }
 
@@ -208,6 +235,18 @@ impl SimpleAddin for Addin2 {
                 name_ru: Some(name!("МетодБезПараметров")),
                 keep_error: false,
                 method: Methods::Method0(Self::method_no_params),
+            },
+            MethodInfo {
+                name: name!("CheckKey"),
+                name_ru: Some(name!("ПроверитьКлюч")),
+                keep_error: false,
+                method: Methods::Method1(Self::check_key),
+            },
+            MethodInfo {
+                name: name!("ParseNumber"),
+                name_ru: Some(name!("РазобратьЧисло")),
+                keep_error: false,
+                method: Methods::Method1(Self::parse_number),
             },
             MethodInfo {
                 name: name!("Utc"),

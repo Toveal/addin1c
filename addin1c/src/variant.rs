@@ -53,7 +53,7 @@ impl<'a> Variant<'a> {
         }
     }
 
-    /// Error "expected `expected`, got <current type>" with the parameter index and language.
+    /// Error "expected `expected`, got (current type)" with the parameter index.
     pub fn type_error(&self, expected: ValueKind) -> IncompatibleTypeError {
         self.type_error_with(expected, self.kind())
     }
@@ -63,7 +63,6 @@ impl<'a> Variant<'a> {
             expected,
             actual,
             param: self.ctx.param,
-            lang: self.ctx.lang,
         }
     }
 

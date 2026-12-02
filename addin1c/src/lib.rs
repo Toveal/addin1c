@@ -12,8 +12,8 @@ mod variant;
 pub use connection::Connection;
 pub use cstr1c::{CStr1C, CString1C};
 pub use error::{
-    message_code, AddinError, ErrorTarget, IncompatibleTypeError, Lang, PanicError,
-    ParamCountError, ValueKind,
+    localize, localized, message_code, AddinError, Context, ErrorTarget, IncompatibleTypeError,
+    Lang, Localized, LocalizedError, PanicError, ParamCountError, ResultExt, ValueKind,
 };
 pub use ffi::{create_component, destroy_component, Addin as RawAddin};
 pub use simple::{Addin as SimpleAddin, AddinResult, MethodInfo, Methods, PropInfo};

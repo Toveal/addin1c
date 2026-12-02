@@ -42,6 +42,24 @@ In the simple interface errors carry context and are reported to 1C:
   but not before reading a property. For a method that returns the last error set
   `keep_error: true` in its `MethodInfo`, otherwise the call would clear the error.
 
+## Errors in the user's language
+The message passed to 1C is in the user's language (`Lang`). Errors of the library are translated;
+for your own and third-party errors:
+```rust
+// your own error: in Russian and English
+return Err(addin_error!(ru: "Не найден ключ {key}", en: "Key {key} not found"));
+
+// a third-party error: a translated context, the original text remains as a detail
+// ru: "Некорректное число: invalid digit found in string"
+let number: i32 = text.parse().context("Некорректное число", "Invalid number")?;
+let config = load(&path).with_context(|| (format!("Не удалось загрузить {path}"), format!("Failed to load {path}")))?;
+
+// your own error type: implement `LocalizedError` and box it with `localized(err)`
+```
+* `Display` of the library's errors is English (as usual in Rust); `localize(err, lang)` and
+  `AddinError::message(lang)` give the message in the given language.
+* Errors that cannot be translated (third-party, `std`) give their `Display` text.
+
 ## Features
 * `chrono` - conversions between `Tm` and `chrono` types.
 * `ignore-case` - case-insensitive (Unicode-aware, including Cyrillic) lookup of method
