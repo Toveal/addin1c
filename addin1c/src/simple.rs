@@ -112,6 +112,9 @@ pub struct MethodInfo<T> {
     pub name: &'static CStr1C,
     /// Local (Russian) name (alias 1), optional
     pub name_ru: Option<&'static CStr1C>,
+    /// `true` - do not reset the last error before the call (`save_error(None)`),
+    /// e.g. for a method that returns the last error.
+    pub keep_error: bool,
     pub method: Methods<T>,
 }
 
@@ -188,16 +191,17 @@ fn panic_message(payload: Box<dyn Any + Send>) -> String {
 
 /// Runs a handler: catches panics, adds context to the error, reports it and saves it.
 ///
-/// The saved error is reset before method calls and property setters, but not before getters:
-/// otherwise reading a property like `LastError` would clear the error.
+/// If `reset_error` is `true`, the saved error is reset before the call. It is not reset before
+/// property getters and methods with `keep_error`: otherwise reading the last error would clear it.
 fn run_handler<T: Addin>(
     addin: &mut T,
     ctx: CallContext,
     target: ErrorTarget,
     name: (&CStr1C, Option<&CStr1C>),
+    reset_error: bool,
     f: impl FnOnce(&mut T) -> AddinResult,
 ) -> bool {
-    if target != ErrorTarget::PropertyGet {
+    if reset_error {
         addin.save_error(None);
     }
     let err = match catch_unwind(AssertUnwindSafe(|| f(addin))) {
@@ -307,9 +311,14 @@ impl<T: Addin + 'static> ffi::Addin for T {
             return false;
         };
         let name = (property.name, property.name_ru);
-        run_handler(self, val.ctx, ErrorTarget::PropertyGet, name, |addin| {
-            getter(addin, val)
-        })
+        run_handler(
+            self,
+            val.ctx,
+            ErrorTarget::PropertyGet,
+            name,
+            false,
+            |addin| getter(addin, val),
+        )
     }
 
     fn set_prop_val(&mut self, num: usize, val: &Variant) -> bool {
@@ -320,9 +329,14 @@ impl<T: Addin + 'static> ffi::Addin for T {
             return false;
         };
         let name = (property.name, property.name_ru);
-        run_handler(self, val.ctx, ErrorTarget::PropertySet, name, |addin| {
-            setter(addin, val)
-        })
+        run_handler(
+            self,
+            val.ctx,
+            ErrorTarget::PropertySet,
+            name,
+            true,
+            |addin| setter(addin, val),
+        )
     }
 
     fn is_prop_readable(&mut self, num: usize) -> bool {
@@ -375,9 +389,15 @@ impl<T: Addin + 'static> ffi::Addin for T {
             return false;
         };
         let name = (info.name, info.name_ru);
-        run_handler(self, val.ctx, ErrorTarget::Method, name, |addin| {
-            info.method.call(addin, params, val)
-        })
+        let reset_error = !info.keep_error;
+        run_handler(
+            self,
+            val.ctx,
+            ErrorTarget::Method,
+            name,
+            reset_error,
+            |addin| info.method.call(addin, params, val),
+        )
     }
 }
 
@@ -413,11 +433,13 @@ mod tests {
                 MethodInfo {
                     name: n!("First"),
                     name_ru: None,
+                    keep_error: false,
                     method: Methods::Method0(Self::m0),
                 },
                 MethodInfo {
                     name: n!("Second"),
                     name_ru: Some(n!("Второй")),
+                    keep_error: false,
                     method: Methods::Method0(Self::m0),
                 },
             ]

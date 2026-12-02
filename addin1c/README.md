@@ -38,6 +38,9 @@ In the simple interface errors carry context and are reported to 1C:
 * `SimpleAddin::report_error` (by default) calls `Connection::add_error` with `message_code::FAIL`
   and a non-zero `scode`, so 1C raises an exception. Override it to change or disable this.
 * `SimpleAddin::save_error` receives the `AddinError` (use `AddinError::inner` for the original error).
+* The last error is reset (`save_error(None)`) before each method call and property assignment,
+  but not before reading a property. For a method that returns the last error set
+  `keep_error: true` in its `MethodInfo`, otherwise the call would clear the error.
 
 ## Features
 * `chrono` - conversions between `Tm` and `chrono` types.

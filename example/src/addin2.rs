@@ -175,41 +175,56 @@ impl SimpleAddin for Addin2 {
             MethodInfo {
                 name: name!("Method1"),
                 name_ru: Some(name!("Метод1")),
+                keep_error: false,
                 method: Methods::Method1(Self::method1),
             },
             MethodInfo {
                 name: name!("Method2"),
                 name_ru: Some(name!("Метод2")),
+                keep_error: false,
                 method: Methods::Method2(Self::method2),
+            },
+            MethodInfo {
+                name: name!("GetLastError"),
+                name_ru: Some(name!("ПолучитьПоследнююОшибку")),
+                // the method returns the last error: it must not reset it
+                keep_error: true,
+                method: Methods::Method0(Self::last_error),
             },
             MethodInfo {
                 name: name!("Panic1"),
                 name_ru: Some(name!("Паника1")),
+                keep_error: false,
                 method: Methods::Method0(Self::panic1),
             },
             MethodInfo {
                 name: name!("Panic2"),
                 name_ru: Some(name!("Паника2")),
+                keep_error: false,
                 method: Methods::Method0(Self::panic2),
             },
             MethodInfo {
                 name: name!("MethodNoParams"),
                 name_ru: Some(name!("МетодБезПараметров")),
+                keep_error: false,
                 method: Methods::Method0(Self::method_no_params),
             },
             MethodInfo {
                 name: name!("Utc"),
                 name_ru: Some(name!("ВремяUTC")),
+                keep_error: false,
                 method: Methods::Method0(Self::utc),
             },
             MethodInfo {
                 name: name!("AddErrorTest"),
                 name_ru: Some(name!("ТестAddError")),
+                keep_error: false,
                 method: Methods::Method3(Self::add_error_test),
             },
             MethodInfo {
                 name: name!("CallExternalEvent"),
                 name_ru: Some(name!("ВызватьВнешнееСобытие")),
+                keep_error: false,
                 method: Methods::Method0(Self::call_external_event),
             },
         ]

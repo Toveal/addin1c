@@ -71,6 +71,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(str1c!("parameter 1: expected Number (integer), got String").as_slice())
     );
 
+    // метод, возвращающий последнюю ошибку (keep_error: true), её не сбрасывает
+    for _ in 0..2 {
+        let last_error = object2.call_as_func(name!("GetLastError"), &mut [])?;
+        assert_eq!(
+            last_error.get_str(),
+            Some(str1c!("parameter 1: expected Number (integer), got String").as_slice())
+        );
+    }
+    // обычный метод сбрасывает ошибку
+    object2.call_as_func(name!("MethodNoParams"), &mut [])?;
+    let last_error = object2.call_as_func(name!("ПолучитьПоследнююОшибку"), &mut [])?;
+    assert_eq!(last_error.get_str(), Some(str1c!("").as_slice()));
+
     // Ошибки на русском: платформа передала код языка интерфейса "ru"
     let mut addin_lib_ru = TestAddinLib::new(path_addin())?;
     addin_lib_ru.set_language("ru");
