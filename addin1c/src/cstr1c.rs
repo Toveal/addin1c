@@ -44,7 +44,51 @@ impl CStr1C {
         if a == b {
             return true;
         }
-        to_lowercase_chars(a).eq(to_lowercase_chars(b))
+        // Fast path: walk both strings char by char, lowercasing only differing chars.
+        let (mut i, mut j) = (0, 0);
+        while i < a.len() && j < b.len() {
+            let (x, y) = (a[i], b[j]);
+            if x == y && !is_surrogate(x) {
+                i += 1;
+                j += 1;
+                continue;
+            }
+            if x < 0x80 && y < 0x80 {
+                if !(x as u8).eq_ignore_ascii_case(&(y as u8)) {
+                    return false;
+                }
+                i += 1;
+                j += 1;
+                continue;
+            }
+            let (cx, lx) = decode_char(&a[i..]);
+            let (cy, ly) = decode_char(&b[j..]);
+            if cx != cy {
+                let (mut lowx, mut lowy) = (cx.to_lowercase(), cy.to_lowercase());
+                if lowx.len() != 1 || lowy.len() != 1 {
+                    // a char lowercases to several chars (e.g. 'İ'): compare the rest fully
+                    return to_lowercase_chars(&a[i..]).eq(to_lowercase_chars(&b[j..]));
+                }
+                if lowx.next() != lowy.next() {
+                    return false;
+                }
+            }
+            i += lx;
+            j += ly;
+        }
+        i == a.len() && j == b.len()
+    }
+}
+
+fn is_surrogate(c: u16) -> bool {
+    (0xD800..0xE000).contains(&c)
+}
+
+/// The first char of the string and its length in UTF-16 units.
+fn decode_char(s: &[u16]) -> (char, usize) {
+    match char::decode_utf16(s.iter().copied()).next() {
+        Some(Ok(c)) => (c, c.len_utf16()),
+        _ => (char::REPLACEMENT_CHARACTER, 1),
     }
 }
 
@@ -109,7 +153,7 @@ macro_rules! cstr1c {
 
 #[cfg(test)]
 mod tests {
-    use super::CString1C;
+    use super::{to_lowercase_chars, CStr1C, CString1C};
 
     #[test]
     fn eq_ignore_case() {
@@ -120,5 +164,76 @@ mod tests {
         assert!(!a.eq_ignore_case(&CString1C::new("МойМетод")));
         assert!(CString1C::new("Ёлка").eq_ignore_case(&CString1C::new("ёЛКА")));
         assert!(CString1C::new("Method").eq_ignore_case(&CString1C::new("METHOD")));
+    }
+
+    /// The fast path gives the same result as the full comparison of lowercased strings.
+    #[test]
+    fn eq_ignore_case_matches_reference() {
+        fn reference(a: &[u16], b: &[u16]) -> bool {
+            to_lowercase_chars(a).eq(to_lowercase_chars(b))
+        }
+        let words: Vec<Vec<u16>> = [
+            "",
+            "a",
+            "A",
+            "ab",
+            "AB",
+            "aB",
+            "abc",
+            "Метод",
+            "МЕТОД",
+            "метод",
+            "Метод1",
+            "МетодА",
+            "Ёлка",
+            "ёЛКА",
+            "елка",
+            "İ",
+            "i\u{307}",
+            "i",
+            "I",
+            "ß",
+            "SS",
+            "ss",
+            "\u{10400}",
+            "\u{10428}",
+            "x\u{10400}y",
+            "X\u{10428}Y",
+            "ǅ",
+            "ǆ",
+            "Ǆ",
+            "Σ",
+            "σ",
+            "ς",
+        ]
+        .iter()
+        .map(|w| w.encode_utf16().collect())
+        .chain([
+            vec![0xD800],
+            vec![0xDC00],
+            vec![0x41, 0xD800],
+            vec![0x61, 0xDC00],
+            vec![0xD801, 0xDC00],
+            vec![0xD801, 0xDC28],
+        ])
+        .collect();
+        for a in &words {
+            for b in &words {
+                let (ca, cb) = (with_nul(a), with_nul(b));
+                let (ca, cb) = unsafe {
+                    (
+                        CStr1C::from_bytes_unchecked(&ca),
+                        CStr1C::from_bytes_unchecked(&cb),
+                    )
+                };
+                assert_eq!(ca.eq_ignore_case(cb), reference(a, b), "{a:x?} vs {b:x?}");
+            }
+        }
+    }
+
+    fn with_nul(s: &[u16]) -> Vec<u16> {
+        let mut v = s.to_vec();
+        v.push(0);
+        v
     }
 }

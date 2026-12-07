@@ -141,19 +141,23 @@ fn names_eq(a: &CStr1C, b: &CStr1C) -> bool {
 }
 
 /// Finds an item by English name first, then by local (Russian) name.
+/// One pass: an English match wins over a local match of an earlier item.
 fn find_by_name<I>(
     items: &[I],
     name: &CStr1C,
     get: impl Fn(&I) -> (&'static CStr1C, Option<&'static CStr1C>),
 ) -> Option<usize> {
-    items
-        .iter()
-        .position(|x| names_eq(get(x).0, name))
-        .or_else(|| {
-            items
-                .iter()
-                .position(|x| get(x).1.is_some_and(|n| names_eq(n, name)))
-        })
+    let mut local = None;
+    for (i, x) in items.iter().enumerate() {
+        let (en, ru) = get(x);
+        if names_eq(en, name) {
+            return Some(i);
+        }
+        if local.is_none() && ru.is_some_and(|n| names_eq(n, name)) {
+            local = Some(i);
+        }
+    }
+    local
 }
 
 /// alias 0 - English name, alias 1 - local name (falls back to English).
@@ -469,6 +473,14 @@ mod tests {
         assert_eq!(find_method("Третий"), None);
         assert_eq!(find_prop("Prop"), Some(0));
         assert_eq!(find_prop("Свойство"), Some(0));
+    }
+
+    /// An English name wins over a local name of an earlier item.
+    #[test]
+    fn english_name_has_priority() {
+        let items = [(n!("A"), Some(n!("B"))), (n!("B"), None)];
+        assert_eq!(find_by_name(&items, n!("B"), |x| *x), Some(1));
+        assert_eq!(find_by_name(&items, n!("A"), |x| *x), Some(0));
     }
 
     #[test]
